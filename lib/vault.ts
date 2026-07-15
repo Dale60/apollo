@@ -112,13 +112,29 @@ export async function listNotes(): Promise<MemoryNote[]> {
   return notes.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
 
+/** Resolve a slug to an on-disk filename. Tries the exact filename first so
+    notes dropped in by hand (e.g. from Obsidian, "My Note.md") stay reachable
+    by the slug listNotes reports for them, then falls back to slugified form.
+    Returns null for anything that could escape the vault directory. */
+async function resolveFile(slug: string): Promise<string | null> {
+  if (slug.includes("/") || slug.includes("\\") || slug.includes("..")) return null;
+  const exact = path.join(VAULT_DIR, slug + ".md");
+  try {
+    await fs.access(exact);
+    return exact;
+  } catch {
+    const safe = slugify(slug);
+    return safe ? path.join(VAULT_DIR, safe + ".md") : null;
+  }
+}
+
 export async function readNote(slug: string): Promise<MemoryNote | null> {
   await ensureVault();
-  const safe = slugify(slug);
+  const p = await resolveFile(slug);
+  if (!p) return null;
   try {
-    const p = path.join(VAULT_DIR, safe + ".md");
     const [raw, stat] = await Promise.all([fs.readFile(p, "utf8"), fs.stat(p)]);
-    return parseNote(safe, raw, stat.mtime);
+    return parseNote(path.basename(p, ".md"), raw, stat.mtime);
   } catch {
     return null;
   }
@@ -133,13 +149,28 @@ export interface WriteNoteInput {
   linkTo?: string[];
 }
 
-/** Create or overwrite a note. Returns the saved note. */
+/** Create a note. Slug collisions get a numeric suffix rather than silently
+    overwriting an existing note (the root note especially). Returns the
+    saved note. */
 export async function writeNote(input: WriteNoteInput): Promise<MemoryNote> {
   await ensureVault();
-  const slug = slugify(input.title);
+  let slug = slugify(input.title);
+  for (let n = 2; n < 1000; n++) {
+    try {
+      await fs.access(path.join(VAULT_DIR, slug + ".md"));
+      slug = `${slugify(input.title)}-${n}`;
+    } catch {
+      break;
+    }
+  }
   let body = input.body.trim();
+  // Wiki links already present in the body count in slugified form, so
+  // "[[Agent OS]]" satisfies linkTo: ["agent-os"].
+  const present = new Set(
+    Array.from(body.matchAll(/\[\[([^\]|]+?)(?:\|[^\]]*)?\]\]/g)).map((m) => slugify(m[1]))
+  );
   const linkTargets = (input.linkTo ?? []).map(slugify).filter((s) => s && s !== slug);
-  const missing = linkTargets.filter((s) => !body.includes(`[[${s}`));
+  const missing = linkTargets.filter((s) => !present.has(s));
   if (missing.length > 0) {
     body += "\n\nLinked: " + missing.map((s) => `[[${s}]]`).join(" ");
   }
@@ -159,10 +190,10 @@ export async function writeNote(input: WriteNoteInput): Promise<MemoryNote> {
 
 export async function deleteNote(slug: string): Promise<boolean> {
   await ensureVault();
-  const safe = slugify(slug);
-  if (safe === "agent-os") return false; // the root star is permanent
+  const p = await resolveFile(slug);
+  if (!p || path.basename(p, ".md") === "agent-os") return false; // root star is permanent
   try {
-    await fs.unlink(path.join(VAULT_DIR, safe + ".md"));
+    await fs.unlink(p);
     return true;
   } catch {
     return false;

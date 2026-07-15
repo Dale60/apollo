@@ -169,6 +169,20 @@ export function EmptyState({
   );
 }
 
+export function Spinner({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" className={`animate-spin ${className}`} fill="none" aria-hidden>
+      <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2" />
+      <path
+        d="M14.5 8a6.5 6.5 0 0 0-6.5-6.5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export function Stat({
   label,
   value,
@@ -195,8 +209,15 @@ export function Stat({
 /** Minimal, dependency-free markdown rendering (headings, lists, bold,
     italics, code, links). Enough for generated content previews. */
 export function renderMarkdown(md: string): string {
+  // Quotes must be escaped too: a `"` inside a link URL would otherwise
+  // break out of the href attribute and inject arbitrary attributes.
   const escape = (s: string) =>
-    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    s
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
 
   const inline = (s: string) =>
     s

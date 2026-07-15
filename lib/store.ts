@@ -178,17 +178,52 @@ function seed(): Database {
 
 let writeQueue: Promise<unknown> = Promise.resolve();
 
-async function load(): Promise<Database> {
+/* In-memory cache of the parsed database. This process is the only writer
+   (mutations serialize through writeQueue), so the cache is authoritative
+   once loaded; it also makes first-boot seeding single-flight — concurrent
+   requests on a fresh install share one seed instead of racing competing
+   seeds (seed() generates fresh random ids per call) to disk. */
+let cache: Database | null = null;
+let loading: Promise<Database> | null = null;
+
+async function loadFresh(): Promise<Database> {
+  let raw: string;
   try {
-    const raw = await fs.readFile(DB_PATH, "utf8");
-    const db = JSON.parse(raw) as Database;
-    // Merge any keys added after the file was first created
-    return { ...seed(), ...db };
+    raw = await fs.readFile(DB_PATH, "utf8");
   } catch {
+    // Missing file (or unreadable): genuine first run — seed once.
     const db = seed();
     await persist(db);
     return db;
   }
+  try {
+    // Merge any keys added after the file was first created.
+    return { ...seed(), ...(JSON.parse(raw) as Database) };
+  } catch {
+    // Corrupt JSON (e.g. a hand-edit gone wrong): never silently destroy
+    // the operator's data — set it aside and start fresh.
+    const backup = DB_PATH + ".corrupt-" + Date.now();
+    await fs.copyFile(DB_PATH, backup).catch(() => {});
+    console.error(`[agent-os] data/os.json was unreadable; backed up to ${backup}`);
+    const db = seed();
+    await persist(db);
+    return db;
+  }
+}
+
+async function load(): Promise<Database> {
+  if (cache) return cache;
+  if (!loading) {
+    loading = loadFresh()
+      .then((db) => {
+        cache = db;
+        return db;
+      })
+      .finally(() => {
+        loading = null;
+      });
+  }
+  return loading;
 }
 
 async function persist(db: Database): Promise<void> {
@@ -196,6 +231,7 @@ async function persist(db: Database): Promise<void> {
   const tmp = DB_PATH + ".tmp";
   await fs.writeFile(tmp, JSON.stringify(db, null, 2), "utf8");
   await fs.rename(tmp, DB_PATH);
+  cache = db;
 }
 
 /** Read the whole database. */
@@ -207,13 +243,33 @@ export async function readDb(): Promise<Database> {
 export async function mutateDb<T>(fn: (db: Database) => T | Promise<T>): Promise<T> {
   const run = async () => {
     const db = await load();
-    const result = await fn(db);
-    await persist(db);
-    return result;
+    try {
+      const result = await fn(db);
+      await persist(db);
+      return result;
+    } catch (err) {
+      // fn mutates in place; drop the (possibly half-mutated) cache so the
+      // next read reloads the last good state from disk.
+      cache = null;
+      throw err;
+    }
   };
   const next = writeQueue.then(run, run);
   writeQueue = next.catch(() => {});
   return next;
+}
+
+/** Set an agent's status (and refresh lastActive) — the one place routes
+    should flip agent state so the Command Deck stays consistent. */
+export function setAgentStatus(
+  db: Database,
+  agentId: string,
+  status: Database["agents"][number]["status"]
+): void {
+  const agent = db.agents.find((a) => a.id === agentId);
+  if (!agent) return;
+  agent.status = status;
+  agent.lastActive = now();
 }
 
 /** Append an activity-feed event (keeps the latest 200). */
