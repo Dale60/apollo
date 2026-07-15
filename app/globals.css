@@ -1,0 +1,190 @@
+@import "tailwindcss";
+
+/* ── Agent OS design tokens ─────────────────────────────────────────────
+   Mission-control aesthetic: deep space ink, phosphor teal, signal amber.
+   No external fonts — system stacks only (offline-friendly).            */
+
+:root {
+  --bg: #070a12;
+  --bg-raised: #0d121d;
+  --bg-panel: #101724;
+  --bg-inset: #0a0f19;
+  --line: #1c2536;
+  --line-bright: #2a3750;
+  --ink: #dbe4f0;
+  --ink-dim: #8b98ad;
+  --ink-faint: #5b6878;
+  --accent: #4fe3c1;
+  --accent-dim: #2a8f7c;
+  --amber: #f0b45b;
+  --rose: #f06a6a;
+  --violet: #9d8cff;
+  --sky: #62b6f0;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-raised: var(--bg-raised);
+  --color-panel: var(--bg-panel);
+  --color-inset: var(--bg-inset);
+  --color-line: var(--line);
+  --color-line-bright: var(--line-bright);
+  --color-ink: var(--ink);
+  --color-ink-dim: var(--ink-dim);
+  --color-ink-faint: var(--ink-faint);
+  --color-accent: var(--accent);
+  --color-accent-dim: var(--accent-dim);
+  --color-amber: var(--amber);
+  --color-rose: var(--rose);
+  --color-violet: var(--violet);
+  --color-sky: var(--sky);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas,
+    "Liberation Mono", monospace;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-bright) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--line-bright);
+  border-radius: 4px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+
+@keyframes blink-caret {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+.status-dot {
+  animation: pulse-dot 2.4s ease-in-out infinite;
+}
+
+.typing-caret::after {
+  content: "▍";
+  color: var(--accent);
+  animation: blink-caret 1s step-end infinite;
+}
+
+/* Panel — the core surface of the OS */
+.panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.panel-hover:hover {
+  border-color: var(--line-bright);
+}
+
+/* Markdown-ish rendering for generated content */
+.prose-os {
+  line-height: 1.65;
+  color: var(--ink);
+}
+.prose-os h1,
+.prose-os h2,
+.prose-os h3 {
+  color: var(--ink);
+  font-weight: 600;
+  margin: 1.1em 0 0.4em;
+}
+.prose-os h1 {
+  font-size: 1.25rem;
+}
+.prose-os h2 {
+  font-size: 1.1rem;
+}
+.prose-os h3 {
+  font-size: 1rem;
+}
+.prose-os p,
+.prose-os ul,
+.prose-os ol {
+  margin: 0.5em 0;
+}
+.prose-os ul {
+  list-style: disc;
+  padding-left: 1.25em;
+}
+.prose-os ol {
+  list-style: decimal;
+  padding-left: 1.25em;
+}
+.prose-os code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--bg-inset);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
+.prose-os pre {
+  background: var(--bg-inset);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.75em 1em;
+  overflow-x: auto;
+  margin: 0.75em 0;
+}
+.prose-os pre code {
+  background: none;
+  border: none;
+  padding: 0;
+}
+.prose-os blockquote {
+  border-left: 3px solid var(--accent-dim);
+  padding-left: 1em;
+  color: var(--ink-dim);
+  margin: 0.75em 0;
+}
+.prose-os a {
+  color: var(--sky);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.prose-os strong {
+  color: var(--ink);
+  font-weight: 600;
+}
